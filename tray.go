@@ -56,6 +56,7 @@ func (a *App) onTrayReady() {
 	systray.SetTooltip("EasyClash")
 
 	showItem := systray.AddMenuItem("显示主窗口", "显示主窗口")
+	showDockItem := systray.AddMenuItem("显示悬浮窗", "显示悬浮窗")
 	toggleItem := systray.AddMenuItem("开启代理", "代理已关闭")
 	setTrayToggleItem(toggleItem)
 	a.refreshTrayProxyMenu()
@@ -64,6 +65,9 @@ func (a *App) onTrayReady() {
 
 	showItem.Click(func() {
 		a.showMainWindow()
+	})
+	showDockItem.Click(func() {
+		a.showMiniDock()
 	})
 	toggleItem.Click(func() {
 		go func() {
@@ -85,12 +89,8 @@ func (a *App) onTrayReady() {
 	systray.SetOnClick(func(menu systray.IMenu) {
 		a.showMainWindow()
 	})
-	systray.SetOnRClick(func(menu systray.IMenu) {
-		a.refreshTrayProxyMenu()
-		if err := menu.ShowMenu(); err != nil {
-			slog.Warn("显示托盘菜单失败", "error", err)
-		}
-	})
+	// 不注册 SetOnRClick：systray 默认会直接 ShowMenu()。
+	// 之前的回调在托盘线程里抢 a.mu，代理操作持锁时会卡住，导致右键菜单弹不出来。
 	slog.Info("系统托盘已就绪")
 }
 
@@ -106,6 +106,26 @@ func (a *App) showMainWindow() {
 	}
 	runtime.WindowShow(a.ctx)
 	runtime.WindowUnminimise(a.ctx)
+}
+
+// showMiniDock 从托盘重新显示悬浮窗（右键隐藏后唯一恢复入口）。
+func (a *App) showMiniDock() {
+	if a.ctx == nil {
+		return
+	}
+	if !a.compact.Load() {
+		// 之前是主窗口形态，先切到悬浮窗尺寸与位置。
+		if err := a.SetCompactMode(true); err != nil {
+			slog.Warn("从托盘切换悬浮窗失败", "error", err)
+			return
+		}
+		runtime.EventsEmit(a.ctx, "window:compact", true)
+	}
+	// Wails 的 Show() 会把窗口从 TOPMOST 降级，需在显示后重新置顶并裁剪区域。
+	runtime.WindowShow(a.ctx)
+	runtime.WindowUnminimise(a.ctx)
+	runtime.WindowSetAlwaysOnTop(a.ctx, true)
+	applyWindowRegion(36, 148, 18)
 }
 
 func (a *App) requestQuit() {

@@ -90,6 +90,7 @@ func (c *MihomoClient) WaitReady(ctx context.Context) error {
 				lastErr = err
 				continue
 			}
+			req.Header.Set("Authorization", "Bearer "+apiSecret)
 			resp, err := c.httpClient.Do(req)
 			if err != nil {
 				lastErr = err
@@ -935,6 +936,7 @@ func (c *MihomoClient) doJSON(ctx context.Context, method, path string, body []b
 	if err != nil {
 		return fmt.Errorf("创建请求失败: %w", err)
 	}
+	req.Header.Set("Authorization", "Bearer "+apiSecret)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

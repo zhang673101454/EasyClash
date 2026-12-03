@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -285,16 +286,34 @@ func subscriptionTransport(proxyURL *url.URL) *http.Transport {
 	return t
 }
 
+// redactURLError 去掉网络错误里内嵌的完整 URL（订阅链接常带 token/凭据），只保留 scheme+host，避免明文写进日志。
+func redactURLError(err error) error {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return err
+	}
+	u, parseErr := url.Parse(urlErr.URL)
+	safe := urlErr.URL
+	if parseErr == nil && u != nil {
+		u.User = nil
+		u.RawQuery = ""
+		u.Fragment = ""
+		u.Path = ""
+		safe = u.String()
+	}
+	return &url.Error{Op: urlErr.Op, URL: safe, Err: urlErr.Err}
+}
+
 func fetchSubscriptionOnce(ctx context.Context, client *http.Client, rawURL, userAgent string) ([]byte, SubscriptionTraffic, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, SubscriptionTraffic{}, false, err
+		return nil, SubscriptionTraffic{}, false, redactURLError(err)
 	}
 	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, SubscriptionTraffic{}, false, fmt.Errorf("请求订阅失败: %w", err)
+		return nil, SubscriptionTraffic{}, false, fmt.Errorf("请求订阅失败: %w", redactURLError(err))
 	}
 	defer resp.Body.Close()
 

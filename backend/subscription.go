@@ -658,6 +658,12 @@ func normalizeRuntimeConfig(cfg map[string]any, items []Subscription) bool {
 	changed := false
 	delete(cfg, "geox-url")
 
+	// 保证本地控制接口始终要求令牌，与客户端请求头一致。
+	if cfg["secret"] != apiSecret {
+		cfg["secret"] = apiSecret
+		changed = true
+	}
+
 	newRules := BuildRoutingRules(items)
 	if !rulesEqual(cfg["rules"], newRules) {
 		cfg["rules"] = newRules

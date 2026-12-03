@@ -49,7 +49,6 @@ func normalizeSettings(s AppSettings) AppSettings {
 	s.Mode = "rule"
 	if s.AutoSelectIntervalMin <= 0 {
 		s.AutoSelectIntervalMin = DefaultAutoSelectIntervalMin
-		s.AutoSelectBest = true
 	}
 	if s.AutoSelectIntervalMin < MinAutoSelectIntervalMin {
 		s.AutoSelectIntervalMin = MinAutoSelectIntervalMin

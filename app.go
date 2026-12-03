@@ -598,28 +598,36 @@ func (a *App) stopAutoSelectLoop() {
 func (a *App) runAutoSelectLoop(ctx context.Context) {
 	ticker := time.NewTicker(a.autoSelectInterval())
 	defer ticker.Stop()
+	// 启动即测一次，避免切换订阅后要等一整个周期才生效。
+	a.autoSelectTick(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if a.manager == nil {
-				continue
-			}
-			s := backend.LoadSettings(a.manager.ConfigDir())
-			if !s.AutoSelectBest {
-				continue
-			}
-			a.autoSelectOnce(ctx, false, true)
+			a.autoSelectTick(ctx)
 		}
 	}
 }
 
-func (a *App) autoSelectOnce(ctx context.Context, warnOnFail bool, requireImprovement bool) {
+func (a *App) autoSelectTick(ctx context.Context) {
+	if a.manager == nil {
+		return
+	}
+	s := backend.LoadSettings(a.manager.ConfigDir())
+	if !s.AutoSelectBest {
+		return
+	}
+	a.autoSelectOnce(ctx, false, true, false)
+}
+
+func (a *App) autoSelectOnce(ctx context.Context, warnOnFail bool, requireImprovement bool, force bool) {
 	if !a.managerRunning() {
 		return
 	}
-	if !requireImprovement {
+	// 预热场景下默认节点已被提前选中，此时不能被「已有节点」守卫拦下，
+	// 否则「点击订阅后自动切到最低延迟」永远不会测速，成了假功能。
+	if !requireImprovement && !force {
 		if current, err := a.client.CurrentNode(ctx); err == nil && current.Name != "" && current.Name != "DIRECT" {
 			slog.Debug("已有选中节点，跳过预热测速", "node", current.Name)
 			return
@@ -727,13 +735,20 @@ func (a *App) runWarmup(ctx context.Context) {
 		selectCtx, selectCancel = context.WithTimeout(context.Background(), 45*time.Second)
 		defer selectCancel()
 	}
-	a.autoSelectOnce(selectCtx, true, false)
+	// 仅当用户开启「自动选路」时才测速切换，避免与设置项冲突。
+	autoSelect := true
+	if a.manager != nil {
+		autoSelect = backend.LoadSettings(a.manager.ConfigDir()).AutoSelectBest
+	}
+	if autoSelect {
+		a.autoSelectOnce(selectCtx, true, false, true)
+	}
 
 	sel, err := a.client.CurrentNode(selectCtx)
 	if err == nil && (sel.Name == "" || sel.Name == "DIRECT") {
 		slog.Warn("当前仍为 DIRECT，再次尝试自动选节点")
 		if ensureErr := a.client.EnsureProxyNodeSelected(ctx); ensureErr != nil {
-			a.autoSelectOnce(ctx, true, false)
+			a.autoSelectOnce(ctx, true, false, true)
 		}
 	}
 }
@@ -1655,6 +1670,8 @@ func (a *App) SetCompactMode(compact bool) error {
 		runtime.WindowSetSize(a.ctx, miniW, miniH)
 		runtime.WindowSetMaxSize(a.ctx, miniW, miniH)
 		runtime.WindowSetAlwaysOnTop(a.ctx, true)
+		// 裁掉圆角外的透明区域，避免不可见矩形拦截鼠标、遮挡其他应用。
+		applyWindowRegion(miniW, miniH, miniW/2)
 		dockW, dockH := runtime.WindowGetSize(a.ctx)
 		if dockW < miniW {
 			dockW = miniW
@@ -1683,6 +1700,7 @@ func (a *App) SetCompactMode(compact bool) error {
 		restoreH = mainH
 	}
 	runtime.WindowSetAlwaysOnTop(a.ctx, false)
+	clearWindowRegion()
 	runtime.WindowSetMaxSize(a.ctx, 0, 0)
 	runtime.WindowSetMinSize(a.ctx, minW, minH)
 	runtime.WindowSetSize(a.ctx, restoreW, restoreH)
