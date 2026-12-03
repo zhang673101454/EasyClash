@@ -121,11 +121,10 @@ func (a *App) showMiniDock() {
 		}
 		runtime.EventsEmit(a.ctx, "window:compact", true)
 	}
-	// Wails 的 Show() 会把窗口从 TOPMOST 降级，需在显示后重新置顶并裁剪区域。
+	// Wails 的 Show() 会把窗口从 TOPMOST 降级，需在显示后重新置顶。
 	runtime.WindowShow(a.ctx)
 	runtime.WindowUnminimise(a.ctx)
 	runtime.WindowSetAlwaysOnTop(a.ctx, true)
-	applyWindowRegion(36, 148, 18)
 }
 
 func (a *App) requestQuit() {

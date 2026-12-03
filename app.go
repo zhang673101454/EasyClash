@@ -1670,8 +1670,6 @@ func (a *App) SetCompactMode(compact bool) error {
 		runtime.WindowSetSize(a.ctx, miniW, miniH)
 		runtime.WindowSetMaxSize(a.ctx, miniW, miniH)
 		runtime.WindowSetAlwaysOnTop(a.ctx, true)
-		// 裁掉圆角外的透明区域，避免不可见矩形拦截鼠标、遮挡其他应用。
-		applyWindowRegion(miniW, miniH, miniW/2)
 		dockW, dockH := runtime.WindowGetSize(a.ctx)
 		if dockW < miniW {
 			dockW = miniW
@@ -1700,7 +1698,6 @@ func (a *App) SetCompactMode(compact bool) error {
 		restoreH = mainH
 	}
 	runtime.WindowSetAlwaysOnTop(a.ctx, false)
-	clearWindowRegion()
 	runtime.WindowSetMaxSize(a.ctx, 0, 0)
 	runtime.WindowSetMinSize(a.ctx, minW, minH)
 	runtime.WindowSetSize(a.ctx, restoreW, restoreH)
